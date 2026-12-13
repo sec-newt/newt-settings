@@ -19,7 +19,8 @@
 window { font-size: 14pt; }
 
 /* A focus ring you can find at 3x zoom. */
-*:focus-visible {
+/* GTK also marks the focused widget's parents focus-visible; only ring the widget itself. */
+*:focus:focus-visible {
   outline: 3px solid #00F0FF;
   outline-offset: 2px;
 }
@@ -41,4 +42,5 @@ headerbar .title { color: #00F0FF; font-weight: 800; }
 }
 
 .missing { color: #FF8494; font-weight: 700; }
+.missing .subtitle { opacity: 1; }
 .native-tag { color: #39FF5A; font-weight: 700; }

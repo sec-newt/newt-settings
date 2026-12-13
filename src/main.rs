@@ -1,15 +1,21 @@
 //! newt-settings: an accessible settings app for the whole machine, not tied to a desktop
 //! environment.
 
-mod panels;
+mod wm_panel;
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use panels::{Kind, Panel};
+use newt_settings::panels::{self, Kind, Panel};
 
 const APP_ID: &str = "io.github.secnewt.Settings";
 
 fn main() -> glib::ExitCode {
+    // `newt-settings --page window-manager` opens straight to a page, e.g. from a keybind.
+    let args: Vec<String> = std::env::args().collect();
+    let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
     let app = adw::Application::builder().application_id(APP_ID).build();
     app.connect_startup(|app| {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
@@ -20,8 +26,8 @@ fn main() -> glib::ExitCode {
             .build();
         app.add_action_entries([quit]);
     });
-    app.connect_activate(build_window);
-    app.run()
+    app.connect_activate(move |app| build_window(app, start_page.as_deref()));
+    app.run_with_args(&args[..1])
 }
 
 fn load_css() {
@@ -34,7 +40,7 @@ fn load_css() {
     );
 }
 
-fn build_window(app: &adw::Application) {
+fn build_window(app: &adw::Application, start_page: Option<&str>) {
     let panels: Vec<Panel> = panels::all().into_iter().filter(|p| (p.available)()).collect();
 
     let split = adw::NavigationSplitView::builder()
@@ -61,7 +67,10 @@ fn build_window(app: &adw::Application) {
     ));
     split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_view, "newt-settings")));
 
-    let pages: Vec<adw::NavigationPage> = panels.iter().map(panel_page).collect();
+    let toasts = adw::ToastOverlay::new();
+    let on_active: Rc<RefCell<Vec<Box<dyn Fn()>>>> = Rc::default();
+    let pages: Vec<adw::NavigationPage> =
+        panels.iter().map(|p| panel_page(p, &toasts, &on_active)).collect();
     split.set_content(Some(&pages[0]));
 
     list.connect_row_selected(glib::clone!(
@@ -74,7 +83,27 @@ fn build_window(app: &adw::Application) {
             }
         }
     ));
-    list.select_row(list.row_at_index(0).as_ref());
+    let start = start_page.and_then(|id| panels.iter().position(|p| p.id == id)).unwrap_or(0);
+    list.select_row(list.row_at_index(start as i32).as_ref());
+
+    // Arrow keys move between pages; Tab jumps into the page's settings, like other settings apps.
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(glib::clone!(
+        #[weak] split,
+        #[upgrade_or] glib::Propagation::Proceed,
+        move |_, key, _, mods| {
+            if key == gdk::Key::Tab && !mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                if let Some(content) = split.content() {
+                    split.set_show_content(true);
+                    content.child_focus(gtk::DirectionType::TabForward);
+                    return glib::Propagation::Stop;
+                }
+            }
+            glib::Propagation::Proceed
+        }
+    ));
+    list.add_controller(keys);
 
     // Below this width the sidebar folds away and one page fills the window, which is also what
     // happens at large text sizes.
@@ -90,9 +119,18 @@ fn build_window(app: &adw::Application) {
         .title("newt-settings")
         .default_width(1000)
         .default_height(720)
-        .content(&split)
+        .content(&toasts)
         .build();
     window.add_breakpoint(fold);
+    toasts.set_child(Some(&split));
+    // Coming back to the window re-reads the config, so edits made by hand meanwhile show up.
+    window.connect_is_active_notify(move |w| {
+        if w.is_active() {
+            for f in on_active.borrow().iter() {
+                f();
+            }
+        }
+    });
     window.present();
 }
 
@@ -106,7 +144,14 @@ fn sidebar_row(panel: &Panel) -> gtk::Widget {
     row.upcast()
 }
 
-fn panel_page(panel: &Panel) -> adw::NavigationPage {
+type Hooks = Rc<RefCell<Vec<Box<dyn Fn()>>>>;
+
+fn panel_page(panel: &Panel, toasts: &adw::ToastOverlay, on_active: &Hooks) -> adw::NavigationPage {
+    if panel.id == "window-manager" {
+        let hooks = on_active.clone();
+        let prefs = wm_panel::page(toasts, move |f| hooks.borrow_mut().push(f));
+        return wrap(panel, &prefs);
+    }
     let prefs = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::new();
 
@@ -164,9 +209,13 @@ fn panel_page(panel: &Panel) -> adw::NavigationPage {
     }
 
     prefs.add(&group);
+    wrap(panel, &prefs)
+}
+
+fn wrap(panel: &Panel, prefs: &adw::PreferencesPage) -> adw::NavigationPage {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
-    view.set_content(Some(&prefs));
+    view.set_content(Some(prefs));
     adw::NavigationPage::builder()
         .title(panel.title)
         .tag(panel.id)

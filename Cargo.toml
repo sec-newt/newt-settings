@@ -2,7 +2,10 @@
 name = "newt-settings"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Accessible settings app for the whole machine, not tied to a desktop environment"
 
 [dependencies]
 adw = { version = "0.9", package = "libadwaita", features = ["v1_6"] }
 gtk = { version = "0.11", package = "gtk4", features = ["v4_16"] }
+knuffel = "3.2"
