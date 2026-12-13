@@ -40,7 +40,7 @@ The Window manager panel changes your own config files, not a separate file of i
 ```
 
 No root needed. Run it again after `git pull` to update. To open it from newt-wm with a key,
-add a bind such as `Mod+I { spawn "newt-settings"; }`, or `spawn "newt-settings" "--page" "sound"`
+add a bind such as `Mod+Ctrl+Comma { spawn "newt-settings"; }`, or `spawn "newt-settings" "--page" "sound"`
 to open one page.
 
 ## Running from the source tree
