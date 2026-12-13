@@ -1,6 +1,7 @@
 //! newt-settings: an accessible settings app for the whole machine, not tied to a desktop
 //! environment.
 
+mod displays_panel;
 mod wm_panel;
 
 use std::cell::RefCell;
@@ -150,6 +151,11 @@ fn panel_page(panel: &Panel, toasts: &adw::ToastOverlay, on_active: &Hooks) -> a
     if panel.id == "window-manager" {
         let hooks = on_active.clone();
         let prefs = wm_panel::page(toasts, move |f| hooks.borrow_mut().push(f));
+        return wrap(panel, &prefs);
+    }
+    if panel.id == "displays" {
+        let hooks = on_active.clone();
+        let prefs = displays_panel::page(toasts, move |f| hooks.borrow_mut().push(f));
         return wrap(panel, &prefs);
     }
     let prefs = adw::PreferencesPage::new();

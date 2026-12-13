@@ -36,6 +36,8 @@ pub struct Config {
     pub files: Vec<File>,
     /// newt-wm binary used to check changes before saving. `None` checks syntax only.
     pub validator: Option<PathBuf>,
+    /// Files changed by `stage` but not written yet.
+    staged: Vec<usize>,
     /// Top-level nodes in merge order, with includes inlined where they appear.
     order: Vec<(usize, usize)>,
 }
@@ -127,7 +129,7 @@ fn first_string_arg(node: &Node<Span>, text: &str) -> Option<String> {
 
 impl Config {
     pub fn load(main: &Path) -> Result<Self, Error> {
-        let mut config = Config { files: Vec::new(), validator: validator(), order: Vec::new() };
+        let mut config = Config { files: Vec::new(), validator: validator(), order: Vec::new(), staged: Vec::new() };
         let mut seen = HashSet::new();
         config.load_file(main, &mut seen)?;
         Ok(config)
@@ -193,7 +195,7 @@ impl Config {
         let mut out = Vec::new();
         for &(file, top) in &self.order {
             let node = &self.files[file].doc.nodes[top];
-            if &**node.node_name != path[0] {
+            if !seg_matches(node, path[0]) {
                 continue;
             }
             let mut stack: Vec<(&Node<Span>, Vec<usize>)> = vec![(&**node, vec![top])];
@@ -202,7 +204,7 @@ impl Config {
                 for (n, idx) in stack {
                     if let Some(children) = &n.children {
                         for (ci, c) in children.iter().enumerate() {
-                            if &**c.node_name == *name {
+                            if seg_matches(c, name) {
                                 let mut p = idx.clone();
                                 p.push(ci);
                                 next.push((&**c, p));
@@ -292,6 +294,37 @@ impl Config {
         self.plan_insert(path, &format!("{} {literal}", path[path.len() - 1]))
     }
 
+    /// Replaces a whole node's name, arguments and properties with `line` (for nodes such as
+    /// `position x=0 y=0`), or adds it. Trailing comments and children stay.
+    pub fn plan_set_node(&self, path: &[&str], line: &str) -> Result<Vec<(usize, String)>, Error> {
+        if let Some((file, idx)) = self.find_all(path).pop() {
+            let node = self.node(file, &idx);
+            let start = node.node_name.span().0;
+            let mut end = node.node_name.span().1;
+            for a in &node.arguments {
+                end = end.max(a.literal.span().1);
+            }
+            for (k, v) in &node.properties {
+                end = end.max(k.span().1).max(v.literal.span().1);
+            }
+            let text = &self.files[file].text;
+            return Ok(vec![(file, splice_keeping_comment_column(text, start, end, line))]);
+        }
+        self.plan_insert(path, line)
+    }
+
+    /// The first argument of every top-level node called `name`, in merge order
+    /// (for example every `output "..."` section).
+    pub fn section_args(&self, name: &str) -> Vec<String> {
+        self.order
+            .iter()
+            .filter_map(|&(f, i)| {
+                let n = &self.files[f].doc.nodes[i];
+                (&**n.node_name == name).then(|| first_string_arg(n, &self.files[f].text)).flatten()
+            })
+            .collect()
+    }
+
     /// Turns a flag node on (adds it) or off (comments out every copy).
     pub fn plan_flag(&self, path: &[&str], on: bool) -> Result<Vec<(usize, String)>, Error> {
         let hits = self.find_all(path);
@@ -351,6 +384,27 @@ impl Config {
         Ok(vec![(0, new)])
     }
 
+    /// Applies a plan in memory only, so several edits can build on each other before one
+    /// `apply`. `take_staged` returns the combined result.
+    pub fn stage(&mut self, plan: Vec<(usize, String)>) -> Result<(), Error> {
+        for (file, text) in plan {
+            let f = &mut self.files[file];
+            f.doc = parse(&f.path, &text)?;
+            f.text = text;
+            if !self.staged.contains(&file) {
+                self.staged.push(file);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn take_staged(&mut self) -> Vec<(usize, String)> {
+        std::mem::take(&mut self.staged)
+            .into_iter()
+            .map(|f| (f, self.files[f].text.clone()))
+            .collect()
+    }
+
     /// Checks the planned change with newt-wm, then writes it. Keeps a `.bak` of each file
     /// as it was before this session's first change to it.
     pub fn apply(&mut self, plan: Vec<(usize, String)>) -> Result<(), Error> {
@@ -379,6 +433,30 @@ impl Config {
         }
         Ok(())
     }
+}
+
+/// A path segment is a node name, optionally followed by a quoted first argument that must
+/// match (case-insensitively, as newt-wm matches output names): `output "DP-1"`.
+fn seg_matches(node: &Node<Span>, seg: &str) -> bool {
+    let (name, arg) = match seg.split_once(' ') {
+        Some((n, a)) => (n, Some(a.trim().trim_matches('"'))),
+        None => (seg, None),
+    };
+    if &**node.node_name != name {
+        return false;
+    }
+    match arg {
+        None => true,
+        Some(want) => match node.arguments.first().map(|a| &*a.literal) {
+            Some(knuffel::ast::Literal::String(s)) => s.eq_ignore_ascii_case(want),
+            _ => false,
+        },
+    }
+}
+
+/// Quotes a string for use in a path segment or KDL text.
+pub fn quote(s: &str) -> String {
+    Value::Str(s.to_string()).to_kdl()
 }
 
 fn with_suffix(p: &Path, suffix: &str) -> PathBuf {
@@ -646,6 +724,45 @@ include "theme.kdl"
         assert_eq!(new, "crt {\n    glow 0.3      // glow\n    curve 1   // c\n}\n");
         let (_, new) = only(c.plan_set(&["crt", "curve"], &Value::Float(0.035)).unwrap());
         assert_eq!(new, "crt {\n    glow 0.22     // glow\n    curve 0.035 // c\n}\n");
+    }
+
+    const OUTPUTS: &str = "output \"DP-2\" {\n    mode \"3840x2160@60.000\"\n    scale 1.5\n    position x=0 y=0 // left\n}\noutput \"DP-1\" {\n    scale 1.25\n}\n";
+
+    #[test]
+    fn output_sections_are_matched_by_name() {
+        let (_d, c) = setup(&[("config.kdl", OUTPUTS)]);
+        assert_eq!(c.section_args("output"), ["DP-2", "DP-1"]);
+        assert_eq!(c.raw_value(&["output \"dp-1\"", "scale"]).unwrap().0, "1.25");
+        let (_, new) = only(c.plan_set(&["output \"DP-1\"", "scale"], &Value::Float(2.0)).unwrap());
+        assert_eq!(new, OUTPUTS.replace("scale 1.25", "scale 2.0"));
+        // A missing setting goes into that output's own section.
+        let (_, new) = only(c.plan_set(&["output \"DP-1\"", "mode"], &Value::Str("2560x1440@59.951".into())).unwrap());
+        assert_eq!(new, OUTPUTS.replace("    scale 1.25\n", "    scale 1.25\n    mode \"2560x1440@59.951\"\n"));
+        // A new output gets a new section.
+        let (_, new) = only(c.plan_flag(&["output \"HDMI-A-1\"", "off"], true).unwrap());
+        assert_eq!(new, format!("{OUTPUTS}\noutput \"HDMI-A-1\" {{\n    off\n}}\n"));
+        knuffel::parse_ast::<Span>("t", &new).unwrap();
+    }
+
+    #[test]
+    fn staged_edits_combine() {
+        let (_d, mut c) = setup(&[("config.kdl", OUTPUTS)]);
+        let p = c.plan_set(&["output \"DP-2\"", "scale"], &Value::Float(1.75)).unwrap();
+        c.stage(p).unwrap();
+        let p = c.plan_set_node(&["output \"DP-1\"", "position"], "position x=2194 y=0").unwrap();
+        c.stage(p).unwrap();
+        let (_, text) = only(c.take_staged());
+        assert!(text.contains("scale 1.75") && text.contains("position x=2194 y=0"));
+        assert!(c.take_staged().is_empty());
+    }
+
+    #[test]
+    fn whole_node_replace_keeps_comment() {
+        let (_d, c) = setup(&[("config.kdl", OUTPUTS)]);
+        let (_, new) = only(c.plan_set_node(&["output \"DP-2\"", "position"], "position x=2560 y=0").unwrap());
+        assert_eq!(new, OUTPUTS.replace("position x=0 y=0 // left", "position x=2560 y=0 // left"));
+        let (_, new) = only(c.plan_set_node(&["output \"DP-1\"", "position"], "position x=0 y=0").unwrap());
+        assert!(new.contains("    scale 1.25\n    position x=0 y=0\n}"));
     }
 
     #[test]
