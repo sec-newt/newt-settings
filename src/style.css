@@ -1,0 +1,44 @@
+/* Black ICE. Text is #E6F7FF on #05070C (about 18:1). */
+:root {
+  --window-bg-color: #05070C;
+  --window-fg-color: #E6F7FF;
+  --view-bg-color: #05070C;
+  --view-fg-color: #E6F7FF;
+  --headerbar-bg-color: #05070C;
+  --headerbar-fg-color: #00F0FF;
+  --sidebar-bg-color: #0B1018;
+  --sidebar-fg-color: #E6F7FF;
+  --card-bg-color: #0F1622;
+  --card-fg-color: #E6F7FF;
+  --accent-bg-color: #00F0FF;
+  --accent-fg-color: #05070C;
+  --accent-color: #00F0FF;
+  --dim-label-opacity: 0.8;
+}
+
+window { font-size: 14pt; }
+
+/* A focus ring you can find at 3x zoom. */
+*:focus-visible {
+  outline: 3px solid #00F0FF;
+  outline-offset: 2px;
+}
+
+.sidebar-row { padding: 12px 10px; }
+.sidebar-row label { font-size: 15pt; }
+/* Selected page: solid cyan with black bold text, so it shows by shape and weight, not hue alone. */
+.navigation-sidebar > row:selected,
+.navigation-sidebar > row:selected:hover {
+  background-color: #00F0FF;
+  color: #05070C;
+}
+.navigation-sidebar > row:selected .sidebar-row label { font-weight: 800; }
+headerbar .title { color: #00F0FF; font-weight: 800; }
+
+.section-title {
+  color: #FFB340;
+  font-weight: 800;
+}
+
+.missing { color: #FF8494; font-weight: 700; }
+.native-tag { color: #39FF5A; font-weight: 700; }
