@@ -47,3 +47,7 @@ headerbar .title { color: #00F0FF; font-weight: 800; }
 
 /* Spin rows: room for values like 1.25 or 2560 at large text sizes. */
 row.spin spinbutton > text { min-width: 3.2em; }
+
+/* Sound: the percentage next to each slider, and per-app mute buttons that show when pressed. */
+.volume-pct { font-weight: 700; min-width: 3.5em; }
+.mute-toggle:checked { background-color: #FF2BD6; color: #05070C; }

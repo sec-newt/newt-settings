@@ -2,6 +2,8 @@
 //! environment.
 
 mod displays_panel;
+mod focus;
+mod sound_panel;
 mod wm_panel;
 
 use std::cell::RefCell;
@@ -132,6 +134,14 @@ fn build_window(app: &adw::Application, start_page: Option<&str>) {
             }
         }
     });
+    // For headless tests: prints each control that gets keyboard focus.
+    if std::env::var_os("NEWT_SETTINGS_DEBUG_FOCUS").is_some() {
+        window.connect_focus_widget_notify(|w| {
+            if let Some(f) = gtk::prelude::GtkWindowExt::focus(w) {
+                eprintln!("focus: {} name={}", f.type_().name(), f.widget_name());
+            }
+        });
+    }
     window.present();
 }
 
@@ -151,6 +161,11 @@ fn panel_page(panel: &Panel, toasts: &adw::ToastOverlay, on_active: &Hooks) -> a
     if panel.id == "window-manager" {
         let hooks = on_active.clone();
         let prefs = wm_panel::page(toasts, move |f| hooks.borrow_mut().push(f));
+        return wrap(panel, &prefs);
+    }
+    if panel.id == "sound" {
+        let hooks = on_active.clone();
+        let prefs = sound_panel::page(toasts, move |f| hooks.borrow_mut().push(f));
         return wrap(panel, &prefs);
     }
     if panel.id == "displays" {

@@ -4,3 +4,4 @@ pub mod panels;
 pub mod wmconfig;
 pub mod wmsettings;
 pub mod outputs;
+pub mod sound;

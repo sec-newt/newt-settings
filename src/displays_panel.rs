@@ -53,13 +53,7 @@ fn toast(panel: &Panel, msg: &str) {
 
 /// Rebuilds the page from newt-wm's current state, keeping keyboard focus on the same control.
 fn rebuild(panel: &Rc<Panel>) {
-    let focused = panel
-        .page
-        .root()
-        .and_then(|r| r.focus())
-        .and_then(|w| named_ancestor(&w))
-        .map(|w| w.widget_name());
-
+    let focused = crate::focus::focused_name(&panel.page);
     for g in panel.groups.borrow_mut().drain(..) {
         panel.page.remove(&g);
     }
@@ -70,37 +64,7 @@ fn rebuild(panel: &Rc<Panel>) {
     }
     *panel.groups.borrow_mut() = groups;
     panel.building.set(false);
-
-    if let Some(name) = focused {
-        if let Some(w) = find_named(panel.page.upcast_ref(), &name) {
-            w.grab_focus();
-        }
-    }
-}
-
-fn named_ancestor(w: &gtk::Widget) -> Option<gtk::Widget> {
-    let mut cur = Some(w.clone());
-    while let Some(w) = cur {
-        if w.widget_name().contains(':') {
-            return Some(w);
-        }
-        cur = w.parent();
-    }
-    None
-}
-
-fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
-    if root.widget_name() == name {
-        return Some(root.clone());
-    }
-    let mut child = root.first_child();
-    while let Some(c) = child {
-        if let Some(found) = find_named(&c, name) {
-            return Some(found);
-        }
-        child = c.next_sibling();
-    }
-    None
+    crate::focus::restore(&panel.page, focused);
 }
 
 fn message_group(title: &str, body: &str) -> adw::PreferencesGroup {
@@ -118,10 +82,7 @@ fn message_group(title: &str, body: &str) -> adw::PreferencesGroup {
 
 fn build_groups(panel: &Rc<Panel>) -> Vec<adw::PreferencesGroup> {
     if !newt_settings::panels::running_newt_wm() && std::env::var_os("NEWT_SETTINGS_OUTPUTS_JSON").is_none() {
-        return vec![message_group(
-            "Displays needs newt-wm for now",
-            "Support for other compositors (through the standard Wayland output protocol) is planned.",
-        )];
+        return vec![message_group("Displays needs newt-wm", "Start newt-settings from inside newt-wm.")];
     }
     let outputs = match outputs::query() {
         Ok(o) => o,

@@ -1,8 +1,9 @@
 # newt-settings
 
-An accessible settings app for a Linux desktop that isn't tied to any desktop environment.
-It talks to the standard services directly (NetworkManager, BlueZ, PipeWire, Wayland
-protocols), so it works under newt-wm, sway, Hyprland or anything else.
+The settings app for [newt-wm](https://github.com/sec-newt/newt-wm), an accessible Wayland
+window manager. It covers the whole machine (sound, displays, network, Bluetooth and more), not
+only newt-wm's own config, and talks to the standard services directly (PipeWire,
+NetworkManager, BlueZ) without needing a desktop environment.
 
 Built for low vision first: GTK4 and libadwaita for screen reader support, full keyboard
 navigation, large text, and a high-contrast Black ICE theme.
@@ -12,8 +13,8 @@ navigation, large text, and a high-contrast Black ICE theme.
 | Panel | Status |
 |---|---|
 | Window manager | Native. Edits newt-wm's config in place (only shown under newt-wm) |
-| Sound | Planned (native) |
-| Displays | Native. Resolution, refresh rate, scale, rotation, position and on/off, saved as `output` sections in newt-wm's config. Every change asks "Keep these display settings?" and goes back by itself after 15 seconds. Monitors to the right slide over to stay touching when one changes size (newt-wm only for now) |
+| Sound | Native. Output and input device, connector (e.g. speakers or headphones), volume and mute; per-app volume, mute and device for apps playing or recording. Changes take effect right away and the page follows the sound server live. Works with PipeWire or PulseAudio through `pactl` |
+| Displays | Native. Resolution, refresh rate, scale, rotation, position and on/off, saved as `output` sections in newt-wm's config. Every change asks "Keep these display settings?" and goes back by itself after 15 seconds. Monitors to the right slide over to stay touching when one changes size |
 | Network | Opens `nm-connection-editor` for now |
 | Bluetooth | Opens `blueman-manager` for now |
 | Printers | Opens `system-config-printer` for now |
@@ -38,7 +39,11 @@ cargo run --release
 cargo run --release -- --page window-manager   # open straight to a page
 ```
 
-Needs `gtk4` and `libadwaita` (1.6 or newer).
+Needs `gtk4` and `libadwaita` (1.6 or newer). The Sound page needs `pactl` (the `libpulse`
+package) and PipeWire with `pipewire-pulse`, or PulseAudio.
+
+`NEWT_SETTINGS_DEBUG_FOCUS=1` prints each control that gets keyboard focus, for checking Tab
+order in headless tests.
 
 ## Tests
 
