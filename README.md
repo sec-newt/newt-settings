@@ -32,7 +32,18 @@ The Window manager panel changes your own config files, not a separate file of i
 - Before the first change to a file in a session, a `.bak` copy is saved next to it.
 - Symlinked configs (for example from GNU Stow) stay symlinks.
 
-## Running
+## Installing
+
+```sh
+./install.sh             # build, then install to ~/.local/bin with a launcher entry
+./install.sh uninstall   # remove it
+```
+
+No root needed. Run it again after `git pull` to update. To open it from newt-wm with a key,
+add a bind such as `Mod+I { spawn "newt-settings"; }`, or `spawn "newt-settings" "--page" "sound"`
+to open one page.
+
+## Running from the source tree
 
 ```sh
 cargo run --release

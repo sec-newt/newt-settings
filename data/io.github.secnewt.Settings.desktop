@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=newt-settings
+Comment=Sound, displays, window manager and other settings
+Exec=newt-settings
+Icon=preferences-system
+Terminal=false
+Categories=Settings;GTK;
+Keywords=sound;volume;audio;display;monitor;screen;resolution;scale;zoom;newt;
+StartupNotify=true
